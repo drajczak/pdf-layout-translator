@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <base target="_top">
   <meta charset="utf-8">
@@ -12,6 +12,8 @@
       --card-bg: rgba(255, 255, 255, 0.88);
       --primary: #3b82f6;
       --primary-hover: #2563eb;
+      --secondary-bg: #e2e8f0;
+      --secondary-hover: #cbd5e1;
       --text-main: #1f2937;
       --text-muted: #6b7280;
       --border-color: rgba(255, 255, 255, 0.5);
@@ -64,6 +66,12 @@
       line-height: 1.5;
     }
 
+    .lang-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
     .input-group {
       text-align: left;
       margin-bottom: 18px;
@@ -95,9 +103,12 @@
       transition: all 0.25s ease;
       cursor: pointer;
       position: relative;
+      outline: none;
     }
 
-    .file-drop-area:hover {
+    .file-drop-area:hover,
+    .file-drop-area:focus-visible,
+    .file-drop-area.dragover {
       border-color: var(--primary);
       background: #eff6ff;
     }
@@ -115,10 +126,15 @@
       font-weight: 500;
     }
 
-    .primary-btn {
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .primary-btn,
+    .secondary-btn {
       width: 100%;
-      background: var(--primary);
-      color: #fff;
       border: none;
       border-radius: 8px;
       padding: 14px;
@@ -129,8 +145,20 @@
       margin-top: 8px;
     }
 
+    .primary-btn {
+      background: var(--primary);
+      color: #fff;
+    }
+
     .primary-btn:hover { background: var(--primary-hover); }
     .primary-btn:disabled { background: #94a3b8; cursor: not-allowed; }
+
+    .secondary-btn {
+      background: var(--secondary-bg);
+      color: var(--text-main);
+    }
+
+    .secondary-btn:hover { background: var(--secondary-hover); }
 
     #loading-screen { display: none; }
     .spinner {
@@ -168,41 +196,58 @@
   <div class="container" id="main-ui">
     <div class="demo-badge" id="demo-badge" style="display:none;">Local Preview Mode</div>
     <h2>PDF Layout Translator</h2>
-    <p class="subtitle">Upload a technical manual or datasheet (PDF, DOCX, PPTX, XLSX) to translate it while preserving tables, diagrams, and layout.</p>
+    <p class="subtitle">Upload a document (PDF, DOCX, PPTX, XLSX · max 20 MB) to translate it while preserving tables, diagrams, and layout.</p>
 
-    <div class="input-group">
-      <label for="target-lang">Target Language</label>
-      <select id="target-lang">
-        <option value="pl" selected>Polish (PL)</option>
-        <option value="en">English (EN)</option>
-        <option value="de">German (DE)</option>
-        <option value="fr">French (FR)</option>
-      </select>
+    <div class="lang-row">
+      <div class="input-group">
+        <label for="source-lang">Source Language</label>
+        <select id="source-lang">
+          <option value="auto" selected>Auto-detect</option>
+          <option value="pl">Polish (PL)</option>
+          <option value="en">English (EN)</option>
+          <option value="de">German (DE)</option>
+          <option value="fr">French (FR)</option>
+        </select>
+      </div>
+
+      <div class="input-group">
+        <label for="target-lang">Target Language</label>
+        <select id="target-lang">
+          <option value="pl" selected>Polish (PL)</option>
+          <option value="en">English (EN)</option>
+          <option value="de">German (DE)</option>
+          <option value="fr">French (FR)</option>
+        </select>
+      </div>
     </div>
 
     <div class="input-group">
-      <div class="file-drop-area" id="drop-area">
+      <div class="file-drop-area" id="drop-area" role="button" tabindex="0" aria-label="Choose or drop a document to translate">
         <input type="file" id="file-input" accept=".pdf,.docx,.pptx,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onchange="handleFileSelect()">
         <div class="file-msg" id="file-msg-text">
-          Click or drag &amp; drop a file (PDF, DOCX, PPTX, XLSX)
+          PDF, DOCX, PPTX, XLSX · max 20 MB
         </div>
       </div>
     </div>
 
     <button class="primary-btn" id="btn-upload" onclick="startLocalUpload()" disabled>Translate Document</button>
-    <div class="error-msg" id="error-box"></div>
+    <div class="error-msg" id="error-box" aria-live="polite"></div>
   </div>
 
   <div class="container" id="loading-screen">
     <div class="spinner" id="spinner"></div>
     <div class="success-icon" id="success-icon" style="display:none;">✅</div>
     <h2 id="loading-title">Translating...</h2>
-    <p class="subtitle" id="loading-status">Sending document to Google Cloud Translation v3...</p>
-    <button class="primary-btn" id="btn-close" style="display:none;" onclick="closePanel()">Close Panel</button>
+    <p class="subtitle" id="loading-status" aria-live="polite">Sending document to Google Cloud Translation v3...</p>
+    <div class="btn-row" id="action-buttons" style="display:none;">
+      <button class="secondary-btn" id="btn-another" onclick="resetUi()">Translate another file</button>
+      <button class="primary-btn" id="btn-close" onclick="closePanel()">Close Panel</button>
+    </div>
   </div>
 
   <script>
     const MAX_FILE_BYTES = 20 * 1024 * 1024;
+    const DEFAULT_DROP_MSG = 'PDF, DOCX, PPTX, XLSX · max 20 MB';
     const SUPPORTED_FORMATS = {
       'application/pdf': 'pdf',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
@@ -231,21 +276,54 @@
       document.getElementById('demo-badge').style.display = 'inline-block';
     }
 
-    function handleFileSelect() {
-      const fileInput = document.getElementById('file-input');
-      const msg = document.getElementById('file-msg-text');
-      const btn = document.getElementById('btn-upload');
+    const dropArea = document.getElementById('drop-area');
+    const fileInput = document.getElementById('file-input');
 
+    ['dragenter', 'dragover'].forEach((eventName) => {
+      dropArea.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        dropArea.classList.add('dragover');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach((eventName) => {
+      dropArea.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        dropArea.classList.remove('dragover');
+      });
+    });
+
+    dropArea.addEventListener('drop', (e) => {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        fileInput.files = e.dataTransfer.files;
+        handleFileSelect();
+      }
+    });
+
+    dropArea.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+
+    function clearError() {
       const errorBox = document.getElementById('error-box');
       errorBox.style.display = 'none';
       errorBox.textContent = '';
+    }
+
+    function handleFileSelect() {
+      const msg = document.getElementById('file-msg-text');
+      const btn = document.getElementById('btn-upload');
+      clearError();
 
       if (fileInput.files.length > 0) {
         const candidate = fileInput.files[0];
         const resolvedMime = resolveClientMime(candidate);
         if (!resolvedMime) {
           selectedFile = null;
-          msg.textContent = 'Click or drag & drop a file (PDF, DOCX, PPTX, XLSX)';
+          msg.textContent = DEFAULT_DROP_MSG;
           msg.style.color = 'var(--text-muted)';
           btn.disabled = true;
           showError('Unsupported file format. Allowed: PDF, DOCX, PPTX, XLSX.');
@@ -253,7 +331,7 @@
         }
         if (candidate.size > MAX_FILE_BYTES) {
           selectedFile = null;
-          msg.textContent = 'Click or drag & drop a file (PDF, DOCX, PPTX, XLSX)';
+          msg.textContent = DEFAULT_DROP_MSG;
           msg.style.color = 'var(--text-muted)';
           btn.disabled = true;
           showError(`File is too large (${(candidate.size / 1024 / 1024).toFixed(2)} MB). Maximum size is 20 MB.`);
@@ -273,7 +351,7 @@
         btn.disabled = false;
       } else {
         selectedFile = null;
-        msg.textContent = 'Click or drag & drop a file (PDF, DOCX, PPTX, XLSX)';
+        msg.textContent = DEFAULT_DROP_MSG;
         msg.style.color = 'var(--text-muted)';
         btn.disabled = true;
       }
@@ -282,20 +360,35 @@
     function showLoading() {
       document.getElementById('main-ui').style.display = 'none';
       document.getElementById('loading-screen').style.display = 'block';
+      document.getElementById('spinner').style.display = 'block';
+      document.getElementById('success-icon').style.display = 'none';
+      document.getElementById('loading-title').textContent = 'Translating...';
+      document.getElementById('loading-status').textContent = 'Sending document to Google Cloud Translation v3...';
+      document.getElementById('action-buttons').style.display = 'none';
     }
 
     function showError(errMessage) {
       document.getElementById('main-ui').style.display = 'block';
       document.getElementById('loading-screen').style.display = 'none';
       const box = document.getElementById('error-box');
-      box.innerText = 'Error: ' + errMessage;
+      box.textContent = 'Error: ' + errMessage;
       box.style.display = 'block';
+    }
+
+    function base64ToBlob(base64Data, mimeType) {
+      const binary = atob(base64Data);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return new Blob([bytes], { type: mimeType });
     }
 
     function showSuccess(fileBase64, filename, mimeType) {
       document.getElementById('spinner').style.display = 'none';
       document.getElementById('success-icon').style.display = 'block';
-      document.getElementById('loading-title').innerText = 'Done!';
+      document.getElementById('loading-title').textContent = 'Done!';
+
       const statusEl = document.getElementById('loading-status');
       statusEl.textContent = '';
       statusEl.appendChild(document.createTextNode('Translation complete.'));
@@ -307,30 +400,52 @@
       small.appendChild(bold);
       small.appendChild(document.createTextNode('...'));
       statusEl.appendChild(small);
-      document.getElementById('btn-close').style.display = 'block';
 
+      document.getElementById('action-buttons').style.display = 'flex';
+
+      const blob = base64ToBlob(fileBase64, mimeType);
+      const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = `data:${mimeType};base64,` + fileBase64;
+      a.href = blobUrl;
       a.download = filename;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    }
+
+    function resetUi() {
+      selectedFile = null;
+      fileInput.value = '';
+      const msg = document.getElementById('file-msg-text');
+      msg.textContent = DEFAULT_DROP_MSG;
+      msg.style.color = 'var(--text-muted)';
+      document.getElementById('btn-upload').disabled = true;
+      clearError();
+      document.getElementById('loading-screen').style.display = 'none';
+      document.getElementById('main-ui').style.display = 'block';
     }
 
     function closePanel() {
       if (isAppsScript && google.script.host) {
         google.script.host.close();
       } else {
-        window.location.reload();
+        resetUi();
       }
     }
 
     function startLocalUpload() {
       if (!selectedFile) return;
+      const sourceLang = document.getElementById('source-lang').value;
       const targetLang = document.getElementById('target-lang').value;
-      showLoading();
+      if (sourceLang !== 'auto' && sourceLang === targetLang) {
+        showError('Source language and target language must be different.');
+        return;
+      }
 
       const resolvedMime = resolveClientMime(selectedFile);
+      showLoading();
+
       const reader = new FileReader();
       reader.onload = function(e) {
         const base64Data = e.target.result.split(',')[1];
@@ -342,14 +457,14 @@
             .withFailureHandler(function(error) {
               showError(error.message);
             })
-            .processLocalFile(base64Data, selectedFile.name, resolvedMime, targetLang);
+            .processLocalFile(base64Data, selectedFile.name, resolvedMime, targetLang, sourceLang);
         } else {
           // Local browser preview fallback (no Apps Script runtime)
           setTimeout(function() {
             const ext = SUPPORTED_FORMATS[resolvedMime] || 'pdf';
             const dot = selectedFile.name.lastIndexOf('.');
             const base = dot > 0 ? selectedFile.name.substring(0, dot) : selectedFile.name;
-            showSuccess(base64Data, `${base}_${targetLang.toUpperCase()}_DEMO.${ext}`, resolvedMime || 'application/pdf');
+            showSuccess(base64Data, `${base}_${targetLang.toUpperCase()}_DEMO.${ext}`, resolvedMime);
           }, 800);
         }
       };
