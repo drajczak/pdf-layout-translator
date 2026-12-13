@@ -237,12 +237,19 @@
 
       if (fileInput.files.length > 0) {
         selectedFile = fileInput.files[0];
-        msg.innerHTML = `Selected: <b>${selectedFile.name}</b><br><small>Size: ${(selectedFile.size / 1024 / 1024).toFixed(2)} MB</small>`;
+        msg.textContent = '';
+        const label = document.createTextNode('Selected: ');
+        const bold = document.createElement('b');
+        bold.textContent = selectedFile.name;
+        const br = document.createElement('br');
+        const small = document.createElement('small');
+        small.textContent = `Size: ${(selectedFile.size / 1024 / 1024).toFixed(2)} MB`;
+        msg.append(label, bold, br, small);
         msg.style.color = '#3b82f6';
         btn.disabled = false;
       } else {
         selectedFile = null;
-        msg.innerHTML = 'Click or drag &amp; drop a file (PDF, DOCX, PPTX, XLSX)';
+        msg.textContent = 'Click or drag & drop a file (PDF, DOCX, PPTX, XLSX)';
         msg.style.color = 'var(--text-muted)';
         btn.disabled = true;
       }
@@ -265,7 +272,17 @@
       document.getElementById('spinner').style.display = 'none';
       document.getElementById('success-icon').style.display = 'block';
       document.getElementById('loading-title').innerText = 'Done!';
-      document.getElementById('loading-status').innerHTML = `Translation complete.<br><small>Downloading <b>${filename}</b>...</small>`;
+      const statusEl = document.getElementById('loading-status');
+      statusEl.textContent = '';
+      statusEl.appendChild(document.createTextNode('Translation complete.'));
+      statusEl.appendChild(document.createElement('br'));
+      const small = document.createElement('small');
+      small.appendChild(document.createTextNode('Downloading '));
+      const bold = document.createElement('b');
+      bold.textContent = filename;
+      small.appendChild(bold);
+      small.appendChild(document.createTextNode('...'));
+      statusEl.appendChild(small);
       document.getElementById('btn-close').style.display = 'block';
 
       const a = document.createElement('a');
