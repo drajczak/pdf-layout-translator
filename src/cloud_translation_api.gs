@@ -2,6 +2,9 @@
 // CLOUD TRANSLATION API v3 (Document Translation)
 // ==========================================
 
+const RETRYABLE_STATUS_CODES_ = [429, 500, 502, 503, 504];
+const RETRY_DELAYS_MS_ = [1000, 2000, 4000];
+
 /**
  * Reads GCP_PROJECT_ID from Apps Script Script Properties.
  * Set via: Project Settings -> Script Properties -> Add script property `GCP_PROJECT_ID`.
@@ -45,8 +48,53 @@ function getNativePdfOnly_() {
 }
 
 /**
+ * Formats a Cloud Translation API error response into a user-friendly message.
+ *
+ * @param {number} statusCode - HTTP status code.
+ * @param {string} responseText - Raw HTTP response body.
+ * @returns {Error} Mapped Error instance.
+ */
+function formatApiError_(statusCode, responseText) {
+  let apiMessage = '';
+  let apiStatus = '';
+
+  try {
+    const parsed = JSON.parse(responseText);
+    if (parsed && parsed.error) {
+      apiMessage = parsed.error.message || '';
+      apiStatus = parsed.error.status || '';
+    }
+  } catch (e) {
+    // Non-JSON error body; keep fallback message
+  }
+
+  const detail = apiStatus && apiMessage
+    ? `${apiStatus}: ${apiMessage}`
+    : (apiMessage || `HTTP ${statusCode}`);
+
+  if (statusCode === 403) {
+    return new Error(
+      `Access denied (HTTP 403). Ensure your account has IAM role roles/cloudtranslate.user ` +
+      `and Cloud Translation API is enabled. (${detail})`
+    );
+  }
+  if (statusCode === 429) {
+    return new Error(
+      `Cloud Translation API quota exceeded (HTTP 429). Check billing or IAM quotas. (${detail})`
+    );
+  }
+  if (statusCode === 400) {
+    return new Error(
+      `Invalid translation request (HTTP 400): unsupported file, page limit exceeded, ` +
+      `or identical source and target language. (${detail})`
+    );
+  }
+  return new Error(`Cloud Translation API returned HTTP ${statusCode} (${detail}).`);
+}
+
+/**
  * Sends a document to Google Cloud Translation API v3 (`translateDocument`)
- * to preserve original tables, diagrams, and page layout.
+ * with exponential backoff retries on transient errors.
  *
  * @param {string} base64Data - Base64-encoded file.
  * @param {string} mimeType - MIME type of the input document.
@@ -87,30 +135,40 @@ function translateDocument_(base64Data, mimeType, targetLang, sourceLang) {
     muteHttpExceptions: true
   };
 
-  const response = UrlFetchApp.fetch(url, options);
-  const responseCode = response.getResponseCode();
-  const responseText = response.getContentText();
+  const maxAttempts = 3;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const response = UrlFetchApp.fetch(url, options);
+    const responseCode = response.getResponseCode();
+    const responseText = response.getContentText();
 
-  if (responseCode !== 200) {
-    console.error('Cloud Translation API Error:', responseText);
-    if (responseCode === 429) {
-      throw new Error(
-        'Google Cloud Translation API quota exceeded (HTTP 429). ' +
-        'Check billing or increase quotas in IAM & Admin -> Quotas.'
-      );
+    if (responseCode === 200) {
+      let jsonResponse;
+      try {
+        jsonResponse = JSON.parse(responseText);
+      } catch (parseErr) {
+        throw new Error(`Invalid JSON response from Cloud Translation API: ${parseErr.message}`);
+      }
+
+      const docTranslation = jsonResponse.documentTranslation;
+      const outputs = docTranslation && docTranslation.byteStreamOutputs;
+      if (outputs && outputs.length > 0) {
+        return {
+          base64: outputs[0],
+          mimeType: docTranslation.mimeType || resolvedMime
+        };
+      }
+      throw new Error('API response did not contain translated document byteStreamOutputs.');
     }
-    throw new Error(`Cloud Translation API returned HTTP ${responseCode}: ${responseText}`);
+
+    console.error(`Cloud Translation API Error (attempt ${attempt + 1}/${maxAttempts}, HTTP ${responseCode}):`, responseText);
+
+    const isRetryable = RETRYABLE_STATUS_CODES_.includes(responseCode);
+    if (!isRetryable || attempt === maxAttempts - 1) {
+      throw formatApiError_(responseCode, responseText);
+    }
+
+    Utilities.sleep(RETRY_DELAYS_MS_[attempt]);
   }
 
-  const jsonResponse = JSON.parse(responseText);
-  const docTranslation = jsonResponse.documentTranslation;
-  const outputs = docTranslation && docTranslation.byteStreamOutputs;
-  if (outputs && outputs.length > 0) {
-    return {
-      base64: outputs[0],
-      mimeType: docTranslation.mimeType || resolvedMime
-    };
-  }
-
-  throw new Error('API response did not contain translated document byteStreamOutputs.');
+  throw new Error('Cloud Translation API failed after maximum retry attempts.');
 }

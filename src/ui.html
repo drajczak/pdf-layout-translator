@@ -202,6 +202,7 @@
   </div>
 
   <script>
+    const MAX_FILE_BYTES = 20 * 1024 * 1024;
     const SUPPORTED_FORMATS = {
       'application/pdf': 'pdf',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
@@ -235,8 +236,31 @@
       const msg = document.getElementById('file-msg-text');
       const btn = document.getElementById('btn-upload');
 
+      const errorBox = document.getElementById('error-box');
+      errorBox.style.display = 'none';
+      errorBox.textContent = '';
+
       if (fileInput.files.length > 0) {
-        selectedFile = fileInput.files[0];
+        const candidate = fileInput.files[0];
+        const resolvedMime = resolveClientMime(candidate);
+        if (!resolvedMime) {
+          selectedFile = null;
+          msg.textContent = 'Click or drag & drop a file (PDF, DOCX, PPTX, XLSX)';
+          msg.style.color = 'var(--text-muted)';
+          btn.disabled = true;
+          showError('Unsupported file format. Allowed: PDF, DOCX, PPTX, XLSX.');
+          return;
+        }
+        if (candidate.size > MAX_FILE_BYTES) {
+          selectedFile = null;
+          msg.textContent = 'Click or drag & drop a file (PDF, DOCX, PPTX, XLSX)';
+          msg.style.color = 'var(--text-muted)';
+          btn.disabled = true;
+          showError(`File is too large (${(candidate.size / 1024 / 1024).toFixed(2)} MB). Maximum size is 20 MB.`);
+          return;
+        }
+
+        selectedFile = candidate;
         msg.textContent = '';
         const label = document.createTextNode('Selected: ');
         const bold = document.createElement('b');
