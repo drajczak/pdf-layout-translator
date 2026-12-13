@@ -3,10 +3,13 @@
 </p>
 
 [![CI](https://github.com/drajczak/pdf-layout-translator/actions/workflows/ci.yml/badge.svg)](https://github.com/drajczak/pdf-layout-translator/actions/workflows/ci.yml)
+[![Live demo](https://img.shields.io/badge/demo-live-3b82f6)](https://drajczak.github.io/pdf-layout-translator/)
 
 # PDF Layout Translator (Google Apps Script + Cloud Translation v3)
 
 > **Anonymized public portfolio project** (part of the *Nordic Heavy Equipment Sp. z o.o.* demo suite; uses the demo brand logo above) — a Google Sheets modal add-on for translating technical manuals, datasheets, and tender documents while preserving tables, diagrams, and page layout.
+
+**▶ [Try the live demo](https://drajczak.github.io/pdf-layout-translator/)** (Local Preview Mode: no files are uploaded or translated.)
 
 ![PDF Layout Translator UI](assets/thumbnail.jpg)
 
