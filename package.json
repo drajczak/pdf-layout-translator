@@ -1,0 +1,14 @@
+{
+  "name": "pdf-layout-translator",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Google Apps Script add-on for layout-preserving document translation via Cloud Translation API v3",
+  "scripts": {
+    "test": "jest",
+    "lint": "eslint src tests"
+  },
+  "devDependencies": {
+    "eslint": "^9.18.0",
+    "jest": "^29.7.0"
+  }
+}
