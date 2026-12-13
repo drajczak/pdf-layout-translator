@@ -1,6 +1,10 @@
+<p align="left">
+  <img src="assets/nordic-heavy-logo.jpg" alt="Nordic Heavy Equipment" width="140" />
+</p>
+
 # PDF Layout Translator (Google Apps Script + Cloud Translation v3)
 
-> **Anonymized public portfolio project** — a Google Sheets modal add-on for translating technical manuals, datasheets, and tender PDFs while preserving tables, diagrams, and original page layout.
+> **Anonymized public portfolio project** (part of the *Nordic Heavy Equipment Sp. z o.o.* demo suite) — a Google Sheets modal add-on for translating technical manuals, datasheets, and tender PDFs while preserving tables, diagrams, and original page layout.
 
 ---
 
