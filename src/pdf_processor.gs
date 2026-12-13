@@ -38,10 +38,12 @@ function resolveMimeType_(mimeType, filename) {
  * @param {string} filename - Original filename.
  * @param {string} mimeType - Uploaded MIME type.
  * @param {string} [targetLang='pl'] - Target language code.
+ * @param {string} [sourceLang='auto'] - Source language code or 'auto'.
  * @returns {Object} Result payload with translated base64 document and MIME type.
  */
-function processAndReturnPdf(base64Data, filename, mimeType, targetLang) {
+function processDocument_(base64Data, filename, mimeType, targetLang, sourceLang) {
   const lang = (targetLang || 'pl').toLowerCase();
+  const srcLang = (sourceLang || 'auto').toLowerCase();
   const resolvedMime = resolveMimeType_(mimeType, filename);
   if (!resolvedMime) {
     throw new Error(
@@ -50,7 +52,7 @@ function processAndReturnPdf(base64Data, filename, mimeType, targetLang) {
   }
 
   const ext = SUPPORTED_FORMATS[resolvedMime];
-  const translatedBase64 = translatePdfDocument(base64Data, resolvedMime, lang);
+  const translated = translateDocument_(base64Data, resolvedMime, lang, srcLang);
   const safeName = filename || 'document';
   const lastDot = safeName.lastIndexOf('.');
   const baseName = lastDot > 0 ? safeName.substring(0, lastDot) : safeName;
@@ -59,7 +61,7 @@ function processAndReturnPdf(base64Data, filename, mimeType, targetLang) {
   return {
     status: 'success',
     filename: outputFilename,
-    mimeType: resolvedMime,
-    fileBase64: translatedBase64
+    mimeType: translated.mimeType,
+    fileBase64: translated.base64
   };
 }

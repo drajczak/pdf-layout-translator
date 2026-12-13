@@ -20,26 +20,62 @@ function getGcpProjectId_() {
 }
 
 /**
- * Sends a raw PDF/image to Google Cloud Translation API v3 (`translateDocument`)
+ * Reads TRANSLATION_LOCATION from Apps Script Script Properties.
+ * Defaults to 'global'. Regional endpoints (e.g. 'us-central1') can be configured if needed.
+ *
+ * @returns {string} Configured Cloud Translation location.
+ */
+function getTranslationLocation_() {
+  const location = PropertiesService.getScriptProperties().getProperty('TRANSLATION_LOCATION');
+  return location && location.trim() ? location.trim() : 'global';
+}
+
+/**
+ * Reads NATIVE_PDF_ONLY from Apps Script Script Properties.
+ * Defaults to true (limits native PDFs to 300 pages; false enables scanned PDFs up to 20 pages).
+ *
+ * @returns {boolean} Whether to translate native PDF content only.
+ */
+function getNativePdfOnly_() {
+  const raw = PropertiesService.getScriptProperties().getProperty('NATIVE_PDF_ONLY');
+  if (!raw || !raw.trim()) {
+    return true;
+  }
+  return raw.trim().toLowerCase() !== 'false';
+}
+
+/**
+ * Sends a document to Google Cloud Translation API v3 (`translateDocument`)
  * to preserve original tables, diagrams, and page layout.
  *
  * @param {string} base64Data - Base64-encoded file.
- * @param {string} mimeType - MIME type (default: application/pdf).
+ * @param {string} mimeType - MIME type of the input document.
  * @param {string} [targetLang='pl'] - Target language code.
- * @returns {string} Base64-encoded translated PDF.
+ * @param {string} [sourceLang='auto'] - Optional source language code ('auto' omits field).
+ * @returns {{base64: string, mimeType: string}} Translated document payload and MIME type.
  */
-function translatePdfDocument(base64Data, mimeType, targetLang) {
+function translateDocument_(base64Data, mimeType, targetLang, sourceLang) {
   const projectId = getGcpProjectId_();
-  const url = `https://translation.googleapis.com/v3/projects/${projectId}/locations/global:translateDocument`;
+  const location = getTranslationLocation_();
+  const url = `https://translation.googleapis.com/v3/projects/${projectId}/locations/${location}:translateDocument`;
   const token = ScriptApp.getOAuthToken();
+  const resolvedMime = mimeType || 'application/pdf';
 
   const payload = {
     targetLanguageCode: targetLang || 'pl',
     documentInputConfig: {
       content: base64Data,
-      mimeType: mimeType || 'application/pdf'
+      mimeType: resolvedMime
     }
   };
+
+  if (sourceLang && sourceLang !== 'auto') {
+    payload.sourceLanguageCode = sourceLang;
+  }
+
+  if (resolvedMime === 'application/pdf') {
+    payload.isTranslateNativePdfOnly = getNativePdfOnly_();
+  }
 
   const options = {
     method: 'post',
@@ -67,9 +103,13 @@ function translatePdfDocument(base64Data, mimeType, targetLang) {
   }
 
   const jsonResponse = JSON.parse(responseText);
-  const outputs = jsonResponse.documentTranslation && jsonResponse.documentTranslation.byteStreamOutputs;
+  const docTranslation = jsonResponse.documentTranslation;
+  const outputs = docTranslation && docTranslation.byteStreamOutputs;
   if (outputs && outputs.length > 0) {
-    return outputs[0];
+    return {
+      base64: outputs[0],
+      mimeType: docTranslation.mimeType || resolvedMime
+    };
   }
 
   throw new Error('API response did not contain translated document byteStreamOutputs.');

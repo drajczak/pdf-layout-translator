@@ -22,7 +22,6 @@ function onOpen() {
  */
 function openTranslatorPanel() {
   const html = HtmlService.createHtmlOutputFromFile('ui')
-    .setTitle('PDF Layout Translator')
     .setWidth(550)
     .setHeight(650);
   SpreadsheetApp.getUi().showModalDialog(html, 'PDF Layout Translator');
@@ -35,11 +34,12 @@ function openTranslatorPanel() {
  * @param {string} filename - Original filename.
  * @param {string} mimeType - Uploaded file MIME type.
  * @param {string} [targetLang='pl'] - ISO-639-1 target language code.
+ * @param {string} [sourceLang='auto'] - Source language code or 'auto'.
  * @returns {Object} Translated document metadata and base64 payload.
  */
-function processLocalFile(base64Data, filename, mimeType, targetLang) {
+function processLocalFile(base64Data, filename, mimeType, targetLang, sourceLang) {
   try {
-    return processAndReturnPdf(base64Data, filename, mimeType, targetLang || 'pl');
+    return processDocument_(base64Data, filename, mimeType, targetLang || 'pl', sourceLang || 'auto');
   } catch (err) {
     console.error('processLocalFile error:', err);
     throw err;
