@@ -168,7 +168,7 @@
   <div class="container" id="main-ui">
     <div class="demo-badge" id="demo-badge" style="display:none;">Local Preview Mode</div>
     <h2>PDF Layout Translator</h2>
-    <p class="subtitle">Upload a technical manual or datasheet (PDF, PNG, JPG) to translate it while preserving tables, diagrams, and layout.</p>
+    <p class="subtitle">Upload a technical manual or datasheet (PDF, DOCX, PPTX, XLSX) to translate it while preserving tables, diagrams, and layout.</p>
 
     <div class="input-group">
       <label for="target-lang">Target Language</label>
@@ -182,9 +182,9 @@
 
     <div class="input-group">
       <div class="file-drop-area" id="drop-area">
-        <input type="file" id="file-input" accept="application/pdf,image/png,image/jpeg" onchange="handleFileSelect()">
+        <input type="file" id="file-input" accept=".pdf,.docx,.pptx,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onchange="handleFileSelect()">
         <div class="file-msg" id="file-msg-text">
-          Click or drag &amp; drop a file (PDF, PNG, JPG)
+          Click or drag &amp; drop a file (PDF, DOCX, PPTX, XLSX)
         </div>
       </div>
     </div>
@@ -202,6 +202,28 @@
   </div>
 
   <script>
+    const SUPPORTED_FORMATS = {
+      'application/pdf': 'pdf',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx'
+    };
+
+    function resolveClientMime(file) {
+      const mime = (file.type || '').trim().toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(SUPPORTED_FORMATS, mime)) {
+        return mime;
+      }
+      const name = (file.name || '').trim().toLowerCase();
+      const dot = name.lastIndexOf('.');
+      if (dot !== -1) {
+        const ext = name.substring(dot + 1);
+        const match = Object.keys(SUPPORTED_FORMATS).find((k) => SUPPORTED_FORMATS[k] === ext);
+        if (match) return match;
+      }
+      return '';
+    }
+
     let selectedFile = null;
     const isAppsScript = typeof google !== 'undefined' && google.script && google.script.run;
     if (!isAppsScript) {
@@ -220,7 +242,7 @@
         btn.disabled = false;
       } else {
         selectedFile = null;
-        msg.innerHTML = 'Click or drag &amp; drop a file (PDF, PNG, JPG)';
+        msg.innerHTML = 'Click or drag &amp; drop a file (PDF, DOCX, PPTX, XLSX)';
         msg.style.color = 'var(--text-muted)';
         btn.disabled = true;
       }
@@ -239,7 +261,7 @@
       box.style.display = 'block';
     }
 
-    function showSuccess(pdfBase64, filename) {
+    function showSuccess(fileBase64, filename, mimeType) {
       document.getElementById('spinner').style.display = 'none';
       document.getElementById('success-icon').style.display = 'block';
       document.getElementById('loading-title').innerText = 'Done!';
@@ -247,7 +269,7 @@
       document.getElementById('btn-close').style.display = 'block';
 
       const a = document.createElement('a');
-      a.href = 'data:application/pdf;base64,' + pdfBase64;
+      a.href = `data:${mimeType};base64,` + fileBase64;
       a.download = filename;
       document.body.appendChild(a);
       a.click();
@@ -267,23 +289,26 @@
       const targetLang = document.getElementById('target-lang').value;
       showLoading();
 
+      const resolvedMime = resolveClientMime(selectedFile);
       const reader = new FileReader();
       reader.onload = function(e) {
         const base64Data = e.target.result.split(',')[1];
         if (isAppsScript) {
           google.script.run
             .withSuccessHandler(function(response) {
-              showSuccess(response.pdfBase64, response.filename);
+              showSuccess(response.fileBase64, response.filename, response.mimeType);
             })
             .withFailureHandler(function(error) {
               showError(error.message);
             })
-            .processLocalFile(base64Data, selectedFile.name, selectedFile.type, targetLang);
+            .processLocalFile(base64Data, selectedFile.name, resolvedMime, targetLang);
         } else {
           // Local browser preview fallback (no Apps Script runtime)
           setTimeout(function() {
-            const base = selectedFile.name.replace(/\.[^.]+$/, '');
-            showSuccess(base64Data, `${base}_${targetLang.toUpperCase()}_DEMO.pdf`);
+            const ext = SUPPORTED_FORMATS[resolvedMime] || 'pdf';
+            const dot = selectedFile.name.lastIndexOf('.');
+            const base = dot > 0 ? selectedFile.name.substring(0, dot) : selectedFile.name;
+            showSuccess(base64Data, `${base}_${targetLang.toUpperCase()}_DEMO.${ext}`, resolvedMime || 'application/pdf');
           }, 800);
         }
       };
